@@ -162,6 +162,11 @@ tr.cancelled td:last-child{text-decoration:none;opacity:1}
 
 #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--toast-bg);color:var(--toast-ink);padding:13px 22px;border-radius:12px;opacity:0;transition:.25s;z-index:99;pointer-events:none;box-shadow:0 12px 35px rgba(23,32,51,.25)}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.cloud-status{padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);font-size:12px;font-weight:700;color:var(--mut)}
+.cloud-status.online{color:var(--ok)}
+.cloud-status.syncing{color:var(--warn)}
+.cloud-status.offline{color:var(--bad)}
+.login-status{min-height:18px;color:var(--mut);font-size:13px;margin-top:10px}
 
 @media(max-width:980px){.pos{grid-template-columns:1fr}.cart{position:static}.grid-2{grid-template-columns:minmax(0,1fr)}.grid-2>*{min-width:0}.top{width:76px;padding:20px 10px}.brand{padding:0;justify-content:center}.brand div:not(.brand-mark),.top nav button span{display:none}.brand-mark{width:40px;height:40px}.top nav button{padding:12px;text-align:center;font-size:18px}.top nav button i.nav-icon{margin-right:0}.top nav button::first-letter{font-size:18px}main{margin-left:76px}.page-head{margin:0 -20px 22px;padding:0 20px}body.sidebar-hidden main{margin-left:0}}
 @media(max-width:560px){main{margin-left:0;padding:0 12px 86px}.top{position:fixed;inset:auto 0 0;width:auto;height:68px;padding:8px 12px;flex-direction:row;align-items:center;box-shadow:0 -8px 30px rgba(16,24,40,.14)}.brand{display:none}.top nav{flex-direction:row;justify-content:space-around}.top nav button{font-size:16px;padding:10px 14px}.top nav button.active{box-shadow:inset 0 -3px 0 #7777e8}.page-head{height:66px;margin:0 -12px 16px;padding:0 12px}.page-head h1{display:none}#clock,.icon-btn:not(#btnToggleSidebar):not(#btnTheme),.user-chip{display:none}.store-tools{margin-left:auto}.store-select{min-width:0;width:120px}.card{padding:15px}.products{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.prod{padding:12px;min-height:115px}.form-grid{grid-template-columns:1fr}.form-grid .full{grid-column:auto}.modal-box{padding:18px}.pays{gap:6px}body.sidebar-hidden .top{transform:translateY(100%)}body.sidebar-hidden main{padding-bottom:30px}}
@@ -194,6 +199,8 @@ tr.cancelled td:last-child{text-decoration:none;opacity:1}
     <span id="clock"></span>
     <button id="btnTheme" class="icon-btn" title="Ativar modo escuro" aria-label="Ativar modo escuro">☾</button>
     <button class="icon-btn" title="Notificações">🔔</button>
+    <button id="btnCloud" class="cloud-status offline" title="Conectar ao Supabase">☁ Offline</button>
+    <button id="btnCloudLogout" class="icon-btn" title="Sair do Supabase" aria-label="Sair do Supabase" hidden>↪</button>
     <div class="store-tools">
       <select id="storeSelect" class="store-select" title="Selecionar loja"></select>
       <button id="btnAddStore" class="store-add" title="Adicionar loja">+</button>
@@ -434,8 +441,23 @@ tr.cancelled td:last-child{text-decoration:none;opacity:1}
   <div class="actions"><button type="button" class="btn-ghost" data-close="scannerModal">Cancelar</button></div>
 </div></div>
 
+<div class="modal" id="cloudLoginModal"><div class="modal-box" style="max-width:430px">
+  <h3>Entrar no Supabase</h3>
+  <p class="mut" style="font-size:13px;margin:-7px 0 14px">Use o email e senha criados em Authentication > Users.</p>
+  <form id="cloudLoginForm">
+    <div class="form-grid">
+      <div class="full"><label>Email</label><input id="cloudEmail" type="email" autocomplete="email" required></div>
+      <div class="full"><label>Senha</label><input id="cloudPassword" type="password" autocomplete="current-password" required></div>
+    </div>
+    <div id="cloudLoginStatus" class="login-status" role="status"></div>
+    <div class="actions"><button type="button" class="btn-ghost" data-close="cloudLoginModal">Cancelar</button><button type="submit" class="btn-pri" id="cloudLoginButton">Entrar</button></div>
+  </form>
+</div></div>
+
 <div id="toast"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../supabase-config.js"></script>
 <script>
 /* ===================== UTILIDADES ===================== */
 const KEY = 'loja_acessorios_caixa_v1';
@@ -602,6 +624,10 @@ function switchStore(id){
   activeStoreId = id;
   localStorage.setItem(ACTIVE_STORE_KEY, id);
   saveStores();
+  queueCloud({type:'store_create',localStoreId:id,name});
+  if($('#copyProducts').checked){
+    products.forEach(p => queueCloud({type:'product_upsert',localStoreId:id,product:p,oldQty:0,created:true}));
+  }
   db = load();
   cart = [];
   renderStoreSelect();
@@ -646,6 +672,7 @@ $('#btnDeleteStore').onclick = () => {
   localStorage.setItem(ACTIVE_STORE_KEY, activeStoreId);
   saveStores();
   localStorage.removeItem(storeDataKey(store.id));
+  queueCloud({type:'store_delete',localStoreId:store.id});
   db = load();
   cart = [];
   renderStoreSelect();
@@ -662,6 +689,7 @@ $('#storeForm').onsubmit = e => {
     if(!store) return;
     store.name = name;
     saveStores();
+    queueCloud({type:'store_edit',localStoreId:editId,name});
     closeModal('storeModal');
     renderStoreSelect();
     toast(`Loja renomeada para "${name}"`);
@@ -907,6 +935,7 @@ function finalize(){
   const sale = {id:uid(), no:db.nextNo++, date:new Date().toISOString(), items,
     subtotal:t.sub, discount:t.disc, total:t.total, method:pay, paid, change, status:'ok'};
   db.sales.push(sale); save();
+  queueCloud({type:'sale_finalize',localStoreId:activeStoreId,sale});
   resetSale();
   showReceipt(sale);
   toast('Venda #' + sale.no + ' finalizada!');
@@ -984,6 +1013,7 @@ function openProd(id){
 $('#prodForm').onsubmit = e => {
   e.preventDefault();
   const id = $('#pId').value;
+  const oldQty = id ? getP(id)?.qty || 0 : 0;
   const sku = $('#pSku').value.trim();
   if(db.products.some(p => p.sku.toLowerCase() === sku.toLowerCase() && p.id !== id)){ toast('Já existe um produto com esse SKU'); return; }
   const data = {
@@ -993,7 +1023,10 @@ $('#prodForm').onsubmit = e => {
   };
   if(id){ Object.assign(getP(id), data); toast('Produto atualizado'); }
   else { db.products.push({id:uid(), ...data}); toast('Produto cadastrado'); }
-  save(); closeModal('prodModal'); renderStock();
+  save();
+  const localProduct = id ? getP(id) : db.products[db.products.length-1];
+  queueCloud({type:'product_upsert',localStoreId:activeStoreId,product:localProduct,oldQty,created:!id});
+  closeModal('prodModal'); renderStock();
 };
 function delProd(id){
   const p = getP(id); if(!p) return;
@@ -1001,6 +1034,7 @@ function delProd(id){
   db.products = db.products.filter(x => x.id !== id);
   cart = cart.filter(c => c.pid !== id);
   save(); renderStock(); toast('Produto excluído');
+  queueCloud({type:'product_delete',localStoreId:activeStoreId,localProductId:id});
 }
 function openEntry(id){
   const p = getP(id); if(!p) return;
@@ -1017,6 +1051,7 @@ $('#entryForm').onsubmit = e => {
   p.qty += q;
   const c = num($('#eCost').value); if(c > 0) p.cost = c;
   save(); closeModal('entryModal'); renderStock(); toast('Estoque atualizado');
+  queueCloud({type:'stock_adjust',localStoreId:activeStoreId,localProductId:p.id,delta:q,newCost:c>0?c:null,reason:'Entrada/ajuste pelo sistema'});
 };
 $('#btnCsv').onclick = () => {
   const head = ['SKU','Produto','Categoria','Custo','Preço','Quantidade','Mínimo'];
@@ -1055,6 +1090,7 @@ function cancelSale(id){
   if(!confirm(`Cancelar a venda #${s.no} (${brl(s.total)})?\nOs itens voltarão ao estoque.`)) return;
   s.items.forEach(i => { const p = getP(i.pid); if(p) p.qty += i.qty; });
   s.status = 'cancelled'; save(); renderSales(); toast('Venda cancelada e estoque devolvido');
+  queueCloud({type:'sale_cancel',localStoreId:activeStoreId,saleId:id});
 }
 
 /* ===================== RESUMO ===================== */
@@ -1167,7 +1203,9 @@ function openMove(type){
 $('#moveForm').onsubmit = e => {
   e.preventDefault();
   db.moves.push({id:uid(), date:new Date().toISOString(), type:$('#mType').value, value:num($('#mVal').value), note:$('#mNote').value.trim()});
+  const move = db.moves[db.moves.length-1];
   save(); closeModal('moveModal'); renderSummary(); toast('Movimentação registrada');
+  queueCloud({type:'cash_move',localStoreId:activeStoreId,move});
 };
 
 /* ===================== BACKUP ===================== */
@@ -1189,29 +1227,9 @@ $('#fileRestore').onchange = e => {
       if(!confirm('Isso substitui todos os dados atuais pelos do backup. Continuar?')) return;
       d.moves ||= []; d.nextNo ||= (d.sales.reduce((m,s) => Math.max(m,s.no), 0) + 1);
       db = d; save(); cart = []; show('resumo'); toast('Backup restaurado');
+      queueCloud({type:'full_sync'});
     }catch(err){ toast('Arquivo de backup inválido'); }
   };
   r.readAsText(f); e.target.value = '';
 };
 $('#btnReset').onclick = () => {
-  if(!confirm('Apagar TODOS os produtos, vendas e movimentações?')) return;
-  if(!confirm('Tem certeza? Esta ação não pode ser desfeita.')) return;
-  db = {products:[], sales:[], moves:[], nextNo:1}; save(); cart = []; show('resumo'); toast('Dados apagados');
-};
-
-/* ===================== ATALHOS ===================== */
-document.addEventListener('keydown', e => {
-  if(e.key === 'F2'){ e.preventDefault(); show('caixa'); $('#search').focus(); }
-  if(e.key === 'F9' && currentView === 'caixa'){ e.preventDefault(); finalize(); }
-  if(e.key === 'Escape') $$('.modal.open').forEach(m => closeModal(m.id));
-});
-
-/* ===================== INÍCIO ===================== */
-save();
-renderStoreSelect();
-setSidebarHidden(sidebarHiddenPreference());
-setTheme(document.documentElement.dataset.theme || 'light', false);
-show('caixa');
-</script>
-</body>
-</html>
