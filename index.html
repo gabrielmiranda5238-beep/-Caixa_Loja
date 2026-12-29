@@ -80,6 +80,9 @@ body.sidebar-hidden main{margin-left:0}
 .store-menu-popover button{width:100%;padding:9px 10px;background:var(--surface);box-shadow:none;text-align:left;font-size:13px}
 .store-menu-popover button:hover{background:#f4f7fb;transform:none}
 .store-menu-popover button.danger{color:var(--bad)}
+.end-day-btn{display:none;align-items:center;gap:7px;padding:9px 12px;background:#fff1f2;color:#b42318;border:1px solid #fecdd3;font-size:12px;font-weight:750;white-space:nowrap}
+.end-day-btn:hover{background:#ffe4e6;box-shadow:none}
+body.authenticated .end-day-btn{display:inline-flex}
 .view{display:none}.view.active{display:block}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:0 2px 8px rgba(15,23,42,.035)}
 #view-estoque .card > .row:first-child h2{display:none}
@@ -164,15 +167,47 @@ tr.cancelled td:last-child{text-decoration:none;opacity:1}
 
 #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--toast-bg);color:var(--toast-ink);padding:13px 22px;border-radius:12px;opacity:0;transition:.25s;z-index:99;pointer-events:none;box-shadow:0 12px 35px rgba(23,32,51,.25)}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
-.auth-gate{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.88);z-index:120;backdrop-filter:blur(10px)}
+.auth-gate{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:24px;background:#08111f;z-index:120;overflow:auto}
 .auth-gate.open{display:flex}
-.auth-gate-box{width:min(460px,100%);padding:28px;border-radius:20px;background:var(--surface);border:1px solid var(--line);box-shadow:0 28px 80px rgba(17,24,39,.34)}
-.auth-gate-box h2{margin-bottom:8px}.auth-gate-box p{color:var(--mut);line-height:1.5}
-.auth-gate-box form{margin-top:18px}.auth-gate-box form .full{margin-bottom:12px}
-.auth-gate-box form button{width:100%;padding:12px}
+.auth-gate::before,.auth-gate::after{content:"";position:absolute;border-radius:50%;filter:blur(2px);pointer-events:none}
+.auth-gate::before{width:520px;height:520px;left:-180px;top:-220px;background:radial-gradient(circle,rgba(37,99,235,.32),rgba(37,99,235,0) 70%)}
+.auth-gate::after{width:440px;height:440px;right:-120px;bottom:-190px;background:radial-gradient(circle,rgba(69,213,170,.18),rgba(69,213,170,0) 70%)}
+.auth-gate-box{position:relative;width:min(940px,100%);min-height:570px;display:grid;grid-template-columns:.92fr 1.08fr;border:1px solid rgba(148,163,184,.18);border-radius:24px;overflow:hidden;background:#101a29;box-shadow:0 32px 90px rgba(0,0,0,.48)}
+.login-brand{position:relative;padding:48px;display:flex;flex-direction:column;color:#fff;background:linear-gradient(145deg,#17253a,#0d1726 72%)}
+.login-brand::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(148,163,184,.15) 1px,transparent 1px);background-size:22px 22px;mask-image:linear-gradient(to bottom,#000,transparent 88%)}
+.login-brand>*{position:relative}
+.login-logo{width:54px;height:54px;display:grid;place-items:center;border-radius:15px;background:linear-gradient(145deg,#60a5fa,#2563eb);box-shadow:0 14px 35px rgba(37,99,235,.38);font-size:18px;font-weight:900;letter-spacing:.03em}
+.login-brand h1{font-size:34px;line-height:1.12;margin:32px 0 14px;letter-spacing:-.045em}
+.login-brand>p{color:#aebccc;line-height:1.65;max-width:330px}
+.login-benefits{display:grid;gap:13px;margin-top:auto;padding-top:38px}
+.login-benefit{display:flex;gap:11px;align-items:center;color:#d9e2ec;font-size:13px;font-weight:600}
+.login-benefit i{width:24px;height:24px;display:grid;place-items:center;border-radius:7px;background:rgba(96,165,250,.14);color:#93c5fd;font-style:normal}
+.login-security{margin-top:28px;padding-top:20px;border-top:1px solid rgba(148,163,184,.13);color:#7f8ea3;font-size:11px;text-transform:uppercase;letter-spacing:.09em;font-weight:750}
+.login-panel{padding:48px 54px;display:flex;flex-direction:column;justify-content:center;background:#f8fafc;color:#182230}
+.login-panel-head{margin-bottom:30px}
+.login-panel-head span{display:inline-block;margin-bottom:12px;color:#2563eb;font-size:11px;font-weight:850;text-transform:uppercase;letter-spacing:.12em}
+.login-panel h2{font-size:29px;line-height:1.15;margin:0 0 10px;letter-spacing:-.035em}
+.login-panel-head p{color:#667085;line-height:1.55}
+.auth-gate-box form{margin:0}
+.login-field{margin-bottom:18px}
+.login-field label{color:#475467;font-size:11px;margin-bottom:8px}
+.login-input-wrap{position:relative}
+.login-input-wrap input{height:52px;padding:0 46px 0 48px;border:1px solid #d8dee8;border-radius:11px;background:#fff;color:#182230;font-size:14px}
+.login-input-wrap input:focus{border-color:#2563eb;box-shadow:0 0 0 4px rgba(37,99,235,.10)}
+.login-input-icon{position:absolute;left:16px;top:50%;transform:translateY(-50%);color:#667085;font-size:17px;pointer-events:none}
+.password-toggle{position:absolute;right:8px;top:6px;width:40px;height:40px;padding:0;border-radius:8px;background:transparent;color:#667085;box-shadow:none;font-size:18px}
+.password-toggle:hover{background:#edf1f5;box-shadow:none}
+.login-submit{width:100%;height:52px;margin-top:4px;border-radius:11px;background:linear-gradient(135deg,#2563eb,#1d4ed8);font-size:14px;box-shadow:0 10px 24px rgba(37,99,235,.22)}
+.login-submit:hover{background:linear-gradient(135deg,#1d4ed8,#1e40af)}
+.login-submit:disabled{opacity:.72;cursor:wait}
+.login-status{min-height:24px;margin-top:16px;padding:0 2px;color:#667085;font-size:13px;line-height:1.45}
+.login-status.error{color:#b42318}.login-status.loading{color:#2563eb}
+.login-footer{margin-top:auto;padding-top:30px;color:#98a2b3;font-size:11px;text-align:center}
 
 @media(max-width:980px){.pos{grid-template-columns:1fr}.cart{position:static}.grid-2{grid-template-columns:minmax(0,1fr)}.grid-2>*{min-width:0}.top{width:76px;padding:20px 10px}.brand{padding:0;justify-content:center}.brand div:not(.brand-mark),.top nav button span{display:none}.brand-mark{width:40px;height:40px}.top nav button{padding:12px;text-align:center;font-size:18px}.top nav button i.nav-icon{margin-right:0}.top nav button::first-letter{font-size:18px}main{margin-left:76px}.page-head{margin:0 -20px 22px;padding:0 20px}body.sidebar-hidden main{margin-left:0}}
 @media(max-width:560px){main{margin-left:0;padding:0 12px 86px}.top{position:fixed;inset:auto 0 0;width:auto;height:68px;padding:8px 12px;flex-direction:row;align-items:center;box-shadow:0 -8px 30px rgba(16,24,40,.14)}.brand{display:none}.top nav{flex-direction:row;justify-content:space-around}.top nav button{font-size:16px;padding:10px 14px}.top nav button.active{box-shadow:inset 0 -3px 0 #7777e8}.page-head{height:66px;margin:0 -12px 16px;padding:0 12px}.page-head h1{display:none}#clock,.icon-btn:not(#btnToggleSidebar):not(#btnTheme),.user-chip{display:none}.store-tools{margin-left:auto}.store-select{min-width:0;width:120px}.card{padding:15px}.products{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.prod{padding:12px;min-height:115px}.form-grid{grid-template-columns:1fr}.form-grid .full{grid-column:auto}.modal-box{padding:18px}.pays{gap:6px}body.sidebar-hidden .top{transform:translateY(100%)}body.sidebar-hidden main{padding-bottom:30px}}
+@media(max-width:760px){.auth-gate{padding:14px}.auth-gate-box{grid-template-columns:1fr;max-width:520px;min-height:0}.login-brand{padding:28px 30px}.login-brand h1{font-size:25px;margin:18px 0 8px}.login-brand>p{font-size:13px}.login-benefits,.login-security{display:none}.login-panel{padding:34px 30px}.login-panel h2{font-size:25px}.login-panel-head{margin-bottom:24px}.login-footer{padding-top:22px}}
+@media(max-width:560px){.end-day-btn{padding:8px 9px;font-size:11px}.end-day-btn .end-day-icon{display:none}}
 @media print{
   body *{visibility:hidden}
   #receiptModal,#receiptModal *{visibility:visible}
@@ -202,6 +237,7 @@ tr.cancelled td:last-child{text-decoration:none;opacity:1}
     <span id="clock"></span>
     <button id="btnTheme" class="icon-btn" title="Ativar modo escuro" aria-label="Ativar modo escuro">☾</button>
     <button class="icon-btn" title="Notificações">🔔</button>
+    <button id="btnEndDay" class="end-day-btn" title="Encerrar o dia e sair"><span class="end-day-icon" aria-hidden="true">⏻</span><span>Encerrar o dia</span></button>
     <div class="store-tools">
       <select id="storeSelect" class="store-select" title="Selecionar loja"></select>
       <button id="btnAddStore" class="store-add" title="Adicionar loja">+</button>
@@ -444,14 +480,44 @@ tr.cancelled td:last-child{text-decoration:none;opacity:1}
 
 <div id="toast"></div>
 <div class="auth-gate" id="authGate"><div class="auth-gate-box">
-  <h2>Entrar no Caixa &amp; Estoque</h2>
-  <p>Use a conta cadastrada no Supabase.</p>
-  <form id="loginForm" autocomplete="off">
-    <div class="full"><label>E-mail</label><input id="loginEmail" type="email" required autocomplete="off" placeholder="Digite seu e-mail"></div>
-    <div class="full"><label>Senha</label><input id="loginPassword" type="password" required autocomplete="off" placeholder="Digite sua senha"></div>
-    <button type="submit" class="btn-pri">Entrar</button>
-  </form>
-  <p id="authGateStatus" style="margin-top:12px;font-weight:700"></p>
+  <section class="login-brand">
+    <div class="login-logo">CE</div>
+    <h1>Caixa &amp; Estoque</h1>
+    <p>Gestão completa de vendas, estoque e caixa em uma experiência simples, rápida e segura.</p>
+    <div class="login-benefits">
+      <div class="login-benefit"><i>✓</i><span>Controle de produtos e estoque</span></div>
+      <div class="login-benefit"><i>✓</i><span>Vendas e histórico em tempo real</span></div>
+      <div class="login-benefit"><i>✓</i><span>Resumo financeiro e caixa diário</span></div>
+    </div>
+    <div class="login-security">Acesso protegido pelo Supabase Auth</div>
+  </section>
+  <section class="login-panel">
+    <div class="login-panel-head">
+      <span>Área administrativa</span>
+      <h2>Bem-vindo de volta</h2>
+      <p>Entre com a conta cadastrada para acessar o sistema.</p>
+    </div>
+    <form id="loginForm" autocomplete="off">
+      <div class="login-field">
+        <label for="loginEmail">E-mail</label>
+        <div class="login-input-wrap">
+          <span class="login-input-icon" aria-hidden="true">@</span>
+          <input id="loginEmail" type="email" required autocomplete="off" placeholder="Digite seu e-mail">
+        </div>
+      </div>
+      <div class="login-field">
+        <label for="loginPassword">Senha</label>
+        <div class="login-input-wrap">
+          <span class="login-input-icon" aria-hidden="true">●</span>
+          <input id="loginPassword" type="password" required autocomplete="off" placeholder="Digite sua senha">
+          <button type="button" id="passwordToggle" class="password-toggle" aria-label="Mostrar senha" title="Mostrar senha">◉</button>
+        </div>
+      </div>
+      <button type="submit" id="loginSubmit" class="login-submit">Entrar no sistema</button>
+    </form>
+    <div id="authGateStatus" class="login-status" role="status" aria-live="polite"></div>
+    <div class="login-footer">Caixa &amp; Estoque · Dados protegidos e sincronizados</div>
+  </section>
 </div></div>
 
 <script>
@@ -1293,39 +1359,61 @@ $('#loginForm').onsubmit = async e => {
   const email=$('#loginEmail').value.trim().toLowerCase();
   const password=$('#loginPassword').value;
   if(email !== 'caixaloja@gmail.com'){
-    $('#authGateStatus').textContent='Use o email caixaloja@gmail.com.';
+    setLoginStatus('Use o email caixaloja@gmail.com.','error');
     return;
   }
   if(!cloudClient){
-    $('#authGateStatus').textContent='Cliente Supabase indisponível.';
+    setLoginStatus('Cliente Supabase indisponível.','error');
     return;
   }
-  $('#authGateStatus').textContent='Entrando...';
+  setLoginStatus('Autenticando...','loading');
+  $('#loginSubmit').disabled=true;
+  $('#loginSubmit').textContent='Entrando...';
   const {error}=await cloudClient.auth.signInWithPassword({email,password});
   if(error){
-    $('#authGateStatus').textContent='Não foi possível entrar: '+error.message;
+    setLoginStatus('Não foi possível entrar: '+error.message,'error');
+    $('#loginSubmit').disabled=false;
+    $('#loginSubmit').textContent='Entrar no sistema';
     return;
   }
   $('#authGate').classList.remove('open');
   $('#loginPassword').value='';
+  $('#loginSubmit').disabled=false;
+  $('#loginSubmit').textContent='Entrar no sistema';
   await initializeSupabase();
+};
+
+function setLoginStatus(message,type=''){
+  const status=$('#authGateStatus');
+  status.textContent=message;
+  status.className='login-status '+type;
+}
+
+$('#passwordToggle').onclick=()=>{
+  const input=$('#loginPassword');
+  const show=input.type==='password';
+  input.type=show?'text':'password';
+  $('#passwordToggle').textContent=show?'○':'◉';
+  $('#passwordToggle').setAttribute('aria-label',show?'Ocultar senha':'Mostrar senha');
+  $('#passwordToggle').title=show?'Ocultar senha':'Mostrar senha';
 };
 
 async function initializeSupabase(){
   $('#loginEmail').value='';
   $('#loginPassword').value='';
-  if(!SUPABASE_URL || !SUPABASE_ANON_KEY){$('#authGateStatus').textContent='Configure a URL e a chave pública em supabase-config.js.';$('#authGate').classList.add('open');return;}
-  if(!window.supabase?.createClient){$('#authGateStatus').textContent='Cliente Supabase indisponível.';$('#authGate').classList.add('open');return;}
+  document.body.classList.remove('authenticated');
+  if(!SUPABASE_URL || !SUPABASE_ANON_KEY){setLoginStatus('Configure a URL e a chave pública em supabase-config.js.','error');$('#authGate').classList.add('open');return;}
+  if(!window.supabase?.createClient){setLoginStatus('Cliente Supabase indisponível.','error');$('#authGate').classList.add('open');return;}
   cloudClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
   const {data,error}=await cloudClient.auth.getSession();
   if(error||!data.session){
-    $('#authGateStatus').textContent='Faça login para acessar o caixa.';
+    setLoginStatus('');
     $('#authGate').classList.add('open');
     return;
   }
   if(String(data.session.user.email||'').toLowerCase() !== 'caixaloja@gmail.com'){
     await cloudClient.auth.signOut();
-    $('#authGateStatus').textContent='Esta conta não tem acesso ao caixa.';
+    setLoginStatus('Esta conta não tem acesso ao caixa.','error');
     $('#authGate').classList.add('open');
     return;
   }
@@ -1336,9 +1424,25 @@ async function initializeSupabase(){
     localStorage.setItem(ACTIVE_STORE_KEY,activeStoreId);
     db=await loadCloudData(activeStoreId);
     renderStoreSelect();setSidebarHidden(sidebarHiddenPreference());setTheme(document.documentElement.dataset.theme||'light',false);show('caixa');
-  }catch(error){$('#authGateStatus').textContent='Erro ao conectar ao banco: '+error.message;$('#authGate').classList.add('open');}
+    document.body.classList.add('authenticated');
+  }catch(error){setLoginStatus('Erro ao conectar ao banco: '+error.message,'error');$('#authGate').classList.add('open');}
 }
 initializeSupabase();
+
+$('#btnEndDay').onclick=async()=>{
+  if(!confirm('Encerrar o dia e sair do sistema?')) return;
+  const {error}=await cloudClient.auth.signOut();
+  if(error){
+    toast('Não foi possível encerrar o dia: '+error.message);
+    return;
+  }
+  document.body.classList.remove('authenticated');
+  $('#loginEmail').value='';
+  $('#loginPassword').value='';
+  $('#authGate').classList.add('open');
+  setLoginStatus('Sessão encerrada. Faça login novamente.');
+  toast('Dia encerrado');
+};
 </script>
 </body>
 </html>
