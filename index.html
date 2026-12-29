@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Caixa e Estoque - Loja de Acessórios</title>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./supabase-config.js"></script>
 <script>
 try{
   const savedTheme = localStorage.getItem('loja_acessorios_theme_v1');
@@ -162,6 +164,12 @@ tr.cancelled td:last-child{text-decoration:none;opacity:1}
 
 #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--toast-bg);color:var(--toast-ink);padding:13px 22px;border-radius:12px;opacity:0;transition:.25s;z-index:99;pointer-events:none;box-shadow:0 12px 35px rgba(23,32,51,.25)}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.auth-gate{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.88);z-index:120;backdrop-filter:blur(10px)}
+.auth-gate.open{display:flex}
+.auth-gate-box{width:min(460px,100%);padding:28px;border-radius:20px;background:var(--surface);border:1px solid var(--line);box-shadow:0 28px 80px rgba(17,24,39,.34)}
+.auth-gate-box h2{margin-bottom:8px}.auth-gate-box p{color:var(--mut);line-height:1.5}
+.auth-gate-box form{margin-top:18px}.auth-gate-box form .full{margin-bottom:12px}
+.auth-gate-box form button{width:100%;padding:12px}
 
 @media(max-width:980px){.pos{grid-template-columns:1fr}.cart{position:static}.grid-2{grid-template-columns:minmax(0,1fr)}.grid-2>*{min-width:0}.top{width:76px;padding:20px 10px}.brand{padding:0;justify-content:center}.brand div:not(.brand-mark),.top nav button span{display:none}.brand-mark{width:40px;height:40px}.top nav button{padding:12px;text-align:center;font-size:18px}.top nav button i.nav-icon{margin-right:0}.top nav button::first-letter{font-size:18px}main{margin-left:76px}.page-head{margin:0 -20px 22px;padding:0 20px}body.sidebar-hidden main{margin-left:0}}
 @media(max-width:560px){main{margin-left:0;padding:0 12px 86px}.top{position:fixed;inset:auto 0 0;width:auto;height:68px;padding:8px 12px;flex-direction:row;align-items:center;box-shadow:0 -8px 30px rgba(16,24,40,.14)}.brand{display:none}.top nav{flex-direction:row;justify-content:space-around}.top nav button{font-size:16px;padding:10px 14px}.top nav button.active{box-shadow:inset 0 -3px 0 #7777e8}.page-head{height:66px;margin:0 -12px 16px;padding:0 12px}.page-head h1{display:none}#clock,.icon-btn:not(#btnToggleSidebar):not(#btnTheme),.user-chip{display:none}.store-tools{margin-left:auto}.store-select{min-width:0;width:120px}.card{padding:15px}.products{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.prod{padding:12px;min-height:115px}.form-grid{grid-template-columns:1fr}.form-grid .full{grid-column:auto}.modal-box{padding:18px}.pays{gap:6px}body.sidebar-hidden .top{transform:translateY(100%)}body.sidebar-hidden main{padding-bottom:30px}}
@@ -435,6 +443,16 @@ tr.cancelled td:last-child{text-decoration:none;opacity:1}
 </div></div>
 
 <div id="toast"></div>
+<div class="auth-gate" id="authGate"><div class="auth-gate-box">
+  <h2>Entrar no Caixa &amp; Estoque</h2>
+  <p>Use a conta cadastrada no Supabase.</p>
+  <form id="loginForm">
+    <div class="full"><label>E-mail</label><input id="loginEmail" type="email" value="caixaloja@gmail.com" required autocomplete="username"></div>
+    <div class="full"><label>Senha</label><input id="loginPassword" type="password" required autocomplete="current-password"></div>
+    <button type="submit" class="btn-pri">Entrar</button>
+  </form>
+  <p id="authGateStatus" style="margin-top:12px;font-weight:700"></p>
+</div></div>
 
 <script>
 /* ===================== UTILIDADES ===================== */
@@ -443,6 +461,9 @@ const STORES_KEY = 'loja_acessorios_stores_v1';
 const ACTIVE_STORE_KEY = 'loja_acessorios_active_store_v1';
 const SIDEBAR_KEY = 'loja_acessorios_sidebar_hidden_v1';
 const THEME_KEY = 'loja_acessorios_theme_v1';
+const SUPABASE_URL = window.APP_SUPABASE_CONFIG?.url || '';
+const SUPABASE_ANON_KEY = window.APP_SUPABASE_CONFIG?.anonKey || '';
+let cloudClient = null;
 const storeDataKey = id => `loja_acessorios_store_${id}_v1`;
 const STORE_NAME = 'LOJA DE ACESSÓRIOS'; // altere aqui o nome que aparece no recibo
 const $ = s => document.querySelector(s);
@@ -505,47 +526,37 @@ function seed(){
     sales:[], moves:[], nextNo:1
   };
 }
-function loadStores(){
-  try{
-    const saved = localStorage.getItem(STORES_KEY);
-    if(saved){
-      const parsed = JSON.parse(saved);
-      if(Array.isArray(parsed.stores) && parsed.stores.length) return parsed;
-    }
-  }catch(e){}
-
-  let legacy = null;
-  try{
-    const raw = localStorage.getItem(KEY);
-    if(raw) legacy = JSON.parse(raw);
-  }catch(e){}
-  const first = {id:'matriz', name:'Loja Matriz'};
-  const registry = {stores:[first], active:'matriz'};
-  localStorage.setItem(STORES_KEY, JSON.stringify(registry));
-  localStorage.setItem(ACTIVE_STORE_KEY, first.id);
-  localStorage.setItem(storeDataKey(first.id), JSON.stringify(legacy || seed()));
-  return registry;
+async function loadCloudStores(){
+  const {data,error}=await cloudClient.from('stores')
+    .select('id,name')
+    .order('name');
+  if(error)throw error;
+  const list=(data||[]).map(x=>({id:x.id,name:x.name}));
+  if(!list.length)throw new Error('Nenhuma loja cadastrada. Use create_store no Supabase.');
+  return list;
 }
-function saveStores(){
-  try{ localStorage.setItem(STORES_KEY, JSON.stringify({stores, active:activeStoreId})); }
-  catch(e){ toast('⚠ Não foi possível salvar a lista de lojas'); }
+async function loadCloudData(storeId){
+  const [{data:products,error:productError},{data:sales,error:salesError},{data:moves,error:movesError},{data:store,error:storeError}] =
+    await Promise.all([
+      cloudClient.from('products').select('*').eq('store_id',storeId).eq('active',true).order('name'),
+      cloudClient.from('sales').select('*,sale_items(*)').eq('store_id',storeId).order('sale_number',{ascending:false}),
+      cloudClient.from('cash_movements').select('*').eq('store_id',storeId).order('created_at',{ascending:false}),
+      cloudClient.from('stores').select('next_sale_number').eq('id',storeId).single()
+    ]);
+  if(productError)throw productError;if(salesError)throw salesError;if(movesError)throw movesError;if(storeError)throw storeError;
+  return {
+    products:(products||[]).map(p=>({id:p.id,sku:p.sku,name:p.name,category:p.category,cost:Number(p.cost),price:Number(p.sale_price),qty:p.stock_qty,min:p.minimum_qty})),
+    sales:(sales||[]).map(s=>({id:s.id,no:s.sale_number,date:s.created_at,items:(s.sale_items||[]).map(i=>({pid:i.product_id,sku:i.sku,name:i.name,qty:i.quantity,price:Number(i.unit_price),cost:Number(i.unit_cost)})),
+      subtotal:Number(s.subtotal),discount:Number(s.discount),total:Number(s.total),method:s.payment_method,paid:Number(s.amount_paid),change:Number(s.change_amount),status:s.status})),
+    moves:(moves||[]).map(m=>({id:m.id,date:m.created_at,type:m.movement_type,value:Number(m.amount),note:m.note||''})),
+    nextNo:store.next_sale_number
+  };
 }
-function load(){
-  try{
-    const raw = localStorage.getItem(storeDataKey(activeStoreId));
-    if(raw){ const d = JSON.parse(raw); d.products ||= []; d.sales ||= []; d.moves ||= []; d.nextNo ||= 1; return d; }
-  }catch(e){}
-  return seed();
-}
-let storeRegistry = loadStores();
-let stores = storeRegistry.stores;
-let activeStoreId = localStorage.getItem(ACTIVE_STORE_KEY) || storeRegistry.active || stores[0].id;
-if(!stores.some(s => s.id === activeStoreId)) activeStoreId = stores[0].id;
-let db = load();
-function save(){
-  try{ localStorage.setItem(storeDataKey(activeStoreId), JSON.stringify(db)); }
-  catch(e){ toast('⚠ Não foi possível salvar os dados neste navegador'); }
-}
+function save(){ /* Dados gravados diretamente no Supabase. */ }
+function saveStores(){ /* Lojas gravadas diretamente no Supabase. */ }
+let stores=[];
+let activeStoreId=null;
+let db={products:[],sales:[],moves:[],nextNo:1};
 const getP = id => db.products.find(p => p.id === id);
 const categories = () => [...new Set(db.products.map(p => p.category))].sort((a,b) => a.localeCompare(b,'pt-BR'));
 
@@ -598,15 +609,12 @@ document.addEventListener('mousedown', e => {
 });
 function switchStore(id){
   if(id === activeStoreId) return;
-  save();
-  activeStoreId = id;
-  localStorage.setItem(ACTIVE_STORE_KEY, id);
-  saveStores();
-  db = load();
-  cart = [];
-  renderStoreSelect();
-  show(currentView);
-  toast(`Loja alterada para ${stores.find(s => s.id === id)?.name || 'loja selecionada'}`);
+  activeStoreId=id;
+  localStorage.setItem(ACTIVE_STORE_KEY,id);
+  loadCloudData(id).then(data=>{
+    db=data;cart=[];renderStoreSelect();show(currentView);
+    toast(`Loja alterada para ${stores.find(s=>s.id===id)?.name||'loja selecionada'}`);
+  }).catch(error=>toast('Erro ao carregar loja: '+error.message));
 }
 $('#storeSelect').onchange = e => switchStore(e.target.value);
 $('#btnAddStore').onclick = () => {
@@ -640,17 +648,12 @@ $('#btnDeleteStore').onclick = () => {
     return;
   }
   if(!confirm(`Excluir a loja "${store.name}"?\nTodos os produtos, vendas e movimentações dela serão apagados.`)) return;
-  save();
-  stores = stores.filter(s => s.id !== store.id);
-  activeStoreId = stores[0].id;
-  localStorage.setItem(ACTIVE_STORE_KEY, activeStoreId);
-  saveStores();
-  localStorage.removeItem(storeDataKey(store.id));
-  db = load();
-  cart = [];
-  renderStoreSelect();
-  show(currentView);
-  toast(`Loja "${store.name}" excluída`);
+  cloudClient.from('stores').delete().eq('id',store.id).then(({error})=>{
+    if(error){toast('Erro ao excluir loja: '+error.message);return;}
+    stores=stores.filter(s=>s.id!==store.id);activeStoreId=stores[0].id;
+    localStorage.setItem(ACTIVE_STORE_KEY,activeStoreId);
+    loadCloudData(activeStoreId).then(data=>{db=data;cart=[];renderStoreSelect();show(currentView);toast(`Loja "${store.name}" excluída`);});
+  });
 };
 $('#storeForm').onsubmit = e => {
   e.preventDefault();
@@ -660,29 +663,22 @@ $('#storeForm').onsubmit = e => {
   if(editId){
     const store = stores.find(s => s.id === editId);
     if(!store) return;
-    store.name = name;
-    saveStores();
-    closeModal('storeModal');
-    renderStoreSelect();
-    toast(`Loja renomeada para "${name}"`);
+    cloudClient.from('stores').update({name}).eq('id',editId).then(({error})=>{
+      if(error){toast('Erro ao renomear: '+error.message);return;}
+      store.name=name;closeModal('storeModal');renderStoreSelect();toast(`Loja renomeada para "${name}"`);
+    });
     return;
   }
-  const id = uid();
-  const products = $('#copyProducts').checked
-    ? db.products.map(p => ({...p, id:uid()}))
-    : [];
-  const data = {products, sales:[], moves:[], nextNo:1};
-  localStorage.setItem(storeDataKey(id), JSON.stringify(data));
-  stores.push({id, name});
-  activeStoreId = id;
-  localStorage.setItem(ACTIVE_STORE_KEY, id);
-  saveStores();
-  db = data;
-  cart = [];
-  closeModal('storeModal');
-  renderStoreSelect();
-  show(currentView);
-  toast(`Loja "${name}" criada`);
+  cloudClient.rpc('create_store',{p_name:name}).then(async({data:id,error})=>{
+    if(error){toast('Erro ao criar loja: '+error.message);return;}
+    if($('#copyProducts').checked){
+      const rows=db.products.map(p=>({store_id:id,sku:p.sku,name:p.name,category:p.category,cost:p.cost,sale_price:p.price,stock_qty:p.qty,minimum_qty:p.min,active:true}));
+      const {error:copyError}=await cloudClient.from('products').insert(rows);
+      if(copyError){toast('Loja criada, mas erro ao copiar produtos: '+copyError.message);return;}
+    }
+    stores.push({id,name});activeStoreId=id;localStorage.setItem(ACTIVE_STORE_KEY,id);
+    db=await loadCloudData(id);cart=[];closeModal('storeModal');renderStoreSelect();show(currentView);toast(`Loja "${name}" criada`);
+  });
 };
 
 /* ===================== NAVEGAÇÃO ===================== */
@@ -900,16 +896,17 @@ function finalize(){
     const p = getP(c.pid);
     if(!p || p.qty < c.qty){ toast('Estoque insuficiente: ' + (p ? p.name : 'produto removido')); return; }
   }
-  const items = cart.map(c => {
-    const p = getP(c.pid); p.qty -= c.qty;
-    return {pid:p.id, sku:p.sku, name:p.name, qty:c.qty, price:p.price, cost:p.cost};
+  const items=cart.map(c=>({product_id:c.pid,quantity:c.qty}));
+  cloudClient.rpc('finalize_sale',{
+    p_store_id:activeStoreId,p_items:items,p_discount:t.disc,
+    p_payment_method:pay,p_amount_paid:pay==='Dinheiro'?paid:null
+  }).then(async({data:saleId,error})=>{
+    if(error){toast('Erro ao finalizar venda: '+error.message);return;}
+    db=await loadCloudData(activeStoreId);resetSale();
+    const sale=db.sales.find(s=>s.id===saleId);
+    if(sale)showReceipt(sale);
+    toast('Venda #' + (sale?.no||'') + ' finalizada!');
   });
-  const sale = {id:uid(), no:db.nextNo++, date:new Date().toISOString(), items,
-    subtotal:t.sub, discount:t.disc, total:t.total, method:pay, paid, change, status:'ok'};
-  db.sales.push(sale); save();
-  resetSale();
-  showReceipt(sale);
-  toast('Venda #' + sale.no + ' finalizada!');
 }
 $('#btnFinalize').onclick = finalize;
 
@@ -984,6 +981,7 @@ function openProd(id){
 $('#prodForm').onsubmit = e => {
   e.preventDefault();
   const id = $('#pId').value;
+  const oldQty=id?getP(id)?.qty||0:0;
   const sku = $('#pSku').value.trim();
   if(db.products.some(p => p.sku.toLowerCase() === sku.toLowerCase() && p.id !== id)){ toast('Já existe um produto com esse SKU'); return; }
   const data = {
@@ -991,16 +989,49 @@ $('#prodForm').onsubmit = e => {
     cost:Math.max(0,num($('#pCost').value)), price:Math.max(0,num($('#pPrice').value)),
     qty:Math.max(0,Math.floor(num($('#pQty').value))), min:Math.max(0,Math.floor(num($('#pMin').value)))
   };
-  if(id){ Object.assign(getP(id), data); toast('Produto atualizado'); }
-  else { db.products.push({id:uid(), ...data}); toast('Produto cadastrado'); }
-  save(); closeModal('prodModal'); renderStock();
+  const saveProduct=async()=>{
+    if(id){
+      const {error}=await cloudClient.from('products').update({
+        sku:data.sku,name:data.name,category:data.category,cost:data.cost,
+        sale_price:data.price,minimum_qty:data.min,active:true
+      }).eq('id',id).eq('store_id',activeStoreId);
+      if(error){toast('Erro ao atualizar produto: '+error.message);return;}
+      const delta=data.qty-oldQty;
+      if(delta!==0){
+        const {error:stockError}=await cloudClient.rpc('adjust_stock',{
+          p_store_id:activeStoreId,p_product_id:id,p_delta:delta,
+          p_reason:'Alteração de quantidade pelo cadastro',p_new_cost:data.cost
+        });
+        if(stockError){toast('Produto atualizado, mas erro no estoque: '+stockError.message);return;}
+      }
+      toast('Produto atualizado');
+    }else{
+      const {data:product,error}=await cloudClient.from('products').insert({
+        store_id:activeStoreId,sku:data.sku,name:data.name,category:data.category,
+        cost:data.cost,sale_price:data.price,stock_qty:data.qty,minimum_qty:data.min,active:true
+      }).select('id').single();
+      if(error){toast('Erro ao cadastrar produto: '+error.message);return;}
+      if(data.qty>0){
+        const {error:movementError}=await cloudClient.from('stock_movements').insert({
+          store_id:activeStoreId,product_id:product.id,product_sku:data.sku,product_name:data.name,
+          movement_type:'inventario',quantity_delta:data.qty,before_qty:0,after_qty:data.qty,
+          unit_cost:data.cost,reason:'Cadastro inicial',source_type:'initial_inventory'
+        });
+        if(movementError){toast('Produto criado, mas erro no histórico: '+movementError.message);return;}
+      }
+      toast('Produto cadastrado');
+    }
+    db=await loadCloudData(activeStoreId);closeModal('prodModal');renderStock();
+  };
+  saveProduct();
 };
 function delProd(id){
   const p = getP(id); if(!p) return;
   if(!confirm(`Excluir "${p.name}"?\nO histórico de vendas será mantido.`)) return;
-  db.products = db.products.filter(x => x.id !== id);
-  cart = cart.filter(c => c.pid !== id);
-  save(); renderStock(); toast('Produto excluído');
+  cloudClient.from('products').delete().eq('id',id).eq('store_id',activeStoreId).then(async({error})=>{
+    if(error){toast('Erro ao excluir produto: '+error.message);return;}
+    db=await loadCloudData(activeStoreId);cart=cart.filter(c=>c.pid!==id);renderStock();toast('Produto excluído');
+  });
 }
 function openEntry(id){
   const p = getP(id); if(!p) return;
@@ -1014,9 +1045,14 @@ $('#entryForm').onsubmit = e => {
   const q = Math.floor(num($('#eQty').value));
   if(!q){ toast('Informe uma quantidade'); return; }
   if(p.qty + q < 0){ toast('A baixa é maior que o estoque atual'); return; }
-  p.qty += q;
-  const c = num($('#eCost').value); if(c > 0) p.cost = c;
-  save(); closeModal('entryModal'); renderStock(); toast('Estoque atualizado');
+  const c=num($('#eCost').value);
+  cloudClient.rpc('adjust_stock',{
+    p_store_id:activeStoreId,p_product_id:p.id,p_delta:q,p_reason:'Entrada/ajuste pelo sistema',
+    p_new_cost:c>0?c:null
+  }).then(async({error})=>{
+    if(error){toast('Erro ao atualizar estoque: '+error.message);return;}
+    db=await loadCloudData(activeStoreId);closeModal('entryModal');renderStock();toast('Estoque atualizado');
+  });
 };
 $('#btnCsv').onclick = () => {
   const head = ['SKU','Produto','Categoria','Custo','Preço','Quantidade','Mínimo'];
@@ -1053,8 +1089,10 @@ function viewSale(id){ const s = db.sales.find(x => x.id === id); if(s) showRece
 function cancelSale(id){
   const s = db.sales.find(x => x.id === id); if(!s || s.status !== 'ok') return;
   if(!confirm(`Cancelar a venda #${s.no} (${brl(s.total)})?\nOs itens voltarão ao estoque.`)) return;
-  s.items.forEach(i => { const p = getP(i.pid); if(p) p.qty += i.qty; });
-  s.status = 'cancelled'; save(); renderSales(); toast('Venda cancelada e estoque devolvido');
+  cloudClient.rpc('cancel_sale',{p_sale_id:id}).then(async({error})=>{
+    if(error){toast('Erro ao cancelar venda: '+error.message);return;}
+    db=await loadCloudData(activeStoreId);renderSales();toast('Venda cancelada e estoque devolvido');
+  });
 }
 
 /* ===================== RESUMO ===================== */
@@ -1166,8 +1204,13 @@ function openMove(type){
 }
 $('#moveForm').onsubmit = e => {
   e.preventDefault();
-  db.moves.push({id:uid(), date:new Date().toISOString(), type:$('#mType').value, value:num($('#mVal').value), note:$('#mNote').value.trim()});
-  save(); closeModal('moveModal'); renderSummary(); toast('Movimentação registrada');
+  cloudClient.from('cash_movements').insert({
+    store_id:activeStoreId,movement_type:$('#mType').value,amount:num($('#mVal').value),
+    note:$('#mNote').value.trim()
+  }).then(async({error})=>{
+    if(error){toast('Erro ao registrar caixa: '+error.message);return;}
+    db=await loadCloudData(activeStoreId);closeModal('moveModal');renderSummary();toast('Movimentação registrada');
+  });
 };
 
 /* ===================== BACKUP ===================== */
@@ -1188,7 +1231,37 @@ $('#fileRestore').onchange = e => {
       if(!Array.isArray(d.products) || !Array.isArray(d.sales)) throw new Error('formato');
       if(!confirm('Isso substitui todos os dados atuais pelos do backup. Continuar?')) return;
       d.moves ||= []; d.nextNo ||= (d.sales.reduce((m,s) => Math.max(m,s.no), 0) + 1);
-      db = d; save(); cart = []; show('resumo'); toast('Backup restaurado');
+      const restore=async()=>{
+        const {error:deleteError}=await cloudClient.from('stock_movements').delete().eq('store_id',activeStoreId);
+        if(deleteError)throw deleteError;
+        await cloudClient.from('sales').delete().eq('store_id',activeStoreId);
+        await cloudClient.from('cash_movements').delete().eq('store_id',activeStoreId);
+        await cloudClient.from('products').delete().eq('store_id',activeStoreId);
+        const products=d.products.map(p=>({store_id:activeStoreId,sku:p.sku,name:p.name,category:p.category,cost:p.cost,sale_price:p.price,stock_qty:p.qty,minimum_qty:p.min,active:true}));
+        const {data:inserted,error:insertError}=await cloudClient.from('products').insert(products).select('id,sku');
+        if(insertError)throw insertError;
+        const productMap=Object.fromEntries((inserted||[]).map(p=>[p.sku,p.id]));
+        for(const sale of d.sales||[]){
+          const {data:s,error:sError}=await cloudClient.from('sales').insert({
+            store_id:activeStoreId,sale_number:sale.no,status:sale.status||'ok',subtotal:sale.subtotal,
+            discount:sale.discount,total:sale.total,payment_method:sale.method,amount_paid:sale.paid,
+            change_amount:sale.change,created_at:sale.date
+          }).select('id').single();
+          if(sError)throw sError;
+          const items=(sale.items||[]).map(i=>({store_id:activeStoreId,sale_id:s.id,product_id:productMap[i.sku]||null,
+            sku:i.sku,name:i.name,quantity:i.qty,unit_price:i.price,unit_cost:i.cost,line_total:i.qty*i.price}));
+          if(items.length){const {error:itemError}=await cloudClient.from('sale_items').insert(items);if(itemError)throw itemError;}
+        }
+        for(const move of d.moves||[]){
+          const {error:moveError}=await cloudClient.from('cash_movements').insert({
+            store_id:activeStoreId,movement_type:move.type,amount:move.value,note:move.note||'',created_at:move.date
+          });if(moveError)throw moveError;
+        }
+        const maxSale=Math.max(0,...(d.sales||[]).map(s=>s.no));
+        await cloudClient.from('stores').update({next_sale_number:maxSale+1}).eq('id',activeStoreId);
+        db=await loadCloudData(activeStoreId);cart=[];show('resumo');toast('Backup restaurado no Supabase');
+      };
+      restore().catch(error=>toast('Erro ao restaurar: '+error.message));
     }catch(err){ toast('Arquivo de backup inválido'); }
   };
   r.readAsText(f); e.target.value = '';
@@ -1196,7 +1269,15 @@ $('#fileRestore').onchange = e => {
 $('#btnReset').onclick = () => {
   if(!confirm('Apagar TODOS os produtos, vendas e movimentações?')) return;
   if(!confirm('Tem certeza? Esta ação não pode ser desfeita.')) return;
-  db = {products:[], sales:[], moves:[], nextNo:1}; save(); cart = []; show('resumo'); toast('Dados apagados');
+  const reset=async()=>{
+    await cloudClient.from('stock_movements').delete().eq('store_id',activeStoreId);
+    await cloudClient.from('sales').delete().eq('store_id',activeStoreId);
+    await cloudClient.from('cash_movements').delete().eq('store_id',activeStoreId);
+    await cloudClient.from('products').delete().eq('store_id',activeStoreId);
+    await cloudClient.from('stores').update({next_sale_number:1}).eq('id',activeStoreId);
+    db=await loadCloudData(activeStoreId);cart=[];show('resumo');toast('Dados apagados no Supabase');
+  };
+  reset().catch(error=>toast('Erro ao apagar dados: '+error.message));
 };
 
 /* ===================== ATALHOS ===================== */
@@ -1207,11 +1288,55 @@ document.addEventListener('keydown', e => {
 });
 
 /* ===================== INÍCIO ===================== */
-save();
-renderStoreSelect();
-setSidebarHidden(sidebarHiddenPreference());
-setTheme(document.documentElement.dataset.theme || 'light', false);
-show('caixa');
+$('#loginForm').onsubmit = async e => {
+  e.preventDefault();
+  const email=$('#loginEmail').value.trim().toLowerCase();
+  const password=$('#loginPassword').value;
+  if(email !== 'caixaloja@gmail.com'){
+    $('#authGateStatus').textContent='Use o email caixaloja@gmail.com.';
+    return;
+  }
+  if(!cloudClient){
+    $('#authGateStatus').textContent='Cliente Supabase indisponível.';
+    return;
+  }
+  $('#authGateStatus').textContent='Entrando...';
+  const {error}=await cloudClient.auth.signInWithPassword({email,password});
+  if(error){
+    $('#authGateStatus').textContent='Não foi possível entrar: '+error.message;
+    return;
+  }
+  $('#authGate').classList.remove('open');
+  $('#loginPassword').value='';
+  await initializeSupabase();
+};
+
+async function initializeSupabase(){
+  if(!SUPABASE_URL || !SUPABASE_ANON_KEY){$('#authGateStatus').textContent='Configure a URL e a chave pública em supabase-config.js.';$('#authGate').classList.add('open');return;}
+  if(!window.supabase?.createClient){$('#authGateStatus').textContent='Cliente Supabase indisponível.';$('#authGate').classList.add('open');return;}
+  cloudClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+  const {data,error}=await cloudClient.auth.getSession();
+  if(error||!data.session){
+    $('#authGateStatus').textContent='Faça login para acessar o caixa.';
+    $('#authGate').classList.add('open');
+    return;
+  }
+  if(String(data.session.user.email||'').toLowerCase() !== 'caixaloja@gmail.com'){
+    await cloudClient.auth.signOut();
+    $('#authGateStatus').textContent='Esta conta não tem acesso ao caixa.';
+    $('#authGate').classList.add('open');
+    return;
+  }
+  try{
+    stores=await loadCloudStores();
+    activeStoreId=localStorage.getItem(ACTIVE_STORE_KEY);
+    if(!stores.some(s=>s.id===activeStoreId))activeStoreId=stores[0].id;
+    localStorage.setItem(ACTIVE_STORE_KEY,activeStoreId);
+    db=await loadCloudData(activeStoreId);
+    renderStoreSelect();setSidebarHidden(sidebarHiddenPreference());setTheme(document.documentElement.dataset.theme||'light',false);show('caixa');
+  }catch(error){$('#authGateStatus').textContent='Erro ao conectar ao banco: '+error.message;$('#authGate').classList.add('open');}
+}
+initializeSupabase();
 </script>
 </body>
 </html>
