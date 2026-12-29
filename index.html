@@ -446,9 +446,9 @@ tr.cancelled td:last-child{text-decoration:none;opacity:1}
 <div class="auth-gate" id="authGate"><div class="auth-gate-box">
   <h2>Entrar no Caixa &amp; Estoque</h2>
   <p>Use a conta cadastrada no Supabase.</p>
-  <form id="loginForm">
-    <div class="full"><label>E-mail</label><input id="loginEmail" type="email" value="caixaloja@gmail.com" required autocomplete="username"></div>
-    <div class="full"><label>Senha</label><input id="loginPassword" type="password" required autocomplete="current-password"></div>
+  <form id="loginForm" autocomplete="off">
+    <div class="full"><label>E-mail</label><input id="loginEmail" type="email" required autocomplete="off" placeholder="Digite seu e-mail"></div>
+    <div class="full"><label>Senha</label><input id="loginPassword" type="password" required autocomplete="off" placeholder="Digite sua senha"></div>
     <button type="submit" class="btn-pri">Entrar</button>
   </form>
   <p id="authGateStatus" style="margin-top:12px;font-weight:700"></p>
@@ -1312,6 +1312,8 @@ $('#loginForm').onsubmit = async e => {
 };
 
 async function initializeSupabase(){
+  $('#loginEmail').value='';
+  $('#loginPassword').value='';
   if(!SUPABASE_URL || !SUPABASE_ANON_KEY){$('#authGateStatus').textContent='Configure a URL e a chave pública em supabase-config.js.';$('#authGate').classList.add('open');return;}
   if(!window.supabase?.createClient){$('#authGateStatus').textContent='Cliente Supabase indisponível.';$('#authGate').classList.add('open');return;}
   cloudClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
